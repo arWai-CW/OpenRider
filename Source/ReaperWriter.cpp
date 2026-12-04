@@ -128,6 +128,13 @@ ReaperWriter::ReaperWriter() : impl(std::make_unique<Impl>()) {}
 
 ReaperWriter::~ReaperWriter()
 {
+    if (const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+        armed() && messages != nullptr && messages->isThisTheMessageThread())
+    {
+        flush();
+        stop();
+    }
+
     if (impl->host != nullptr)
         impl->host->release();
 }
