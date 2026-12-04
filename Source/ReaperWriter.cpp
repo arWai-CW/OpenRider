@@ -89,7 +89,7 @@ struct ReaperWriter::Impl
             arrange();
             undo(project, "OpenRider: write track volume envelope", 1, -1);
         }
-        wrote = sawPlayback = false;
+        sawPlayback = false;
         envelope = nullptr;
         message = reason;
     }
@@ -174,6 +174,12 @@ void ReaperWriter::refresh()
 
 bool ReaperWriter::available() const noexcept { return impl->ready.load(); }
 bool ReaperWriter::armed() const noexcept { return impl->activeGeneration.load() != 0; }
+
+bool ReaperWriter::captured() const
+{
+    const juce::ScopedLock lock(impl->connection);
+    return impl->wrote;
+}
 
 bool ReaperWriter::start(bool trim)
 {

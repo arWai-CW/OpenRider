@@ -51,6 +51,8 @@ private:
     static State::ParameterLayout makeParameters();
     void timerCallback() override;
     void finishGesture();
+    void setNativeGain(bool enabled);
+    void restoreNativeAfterEmptyCapture();
 
     struct Parameters
     {
@@ -77,6 +79,7 @@ private:
     int staleTicks = 0;
     float lastNotified = 0.0f;
     bool gestureActive = false;
+    bool nativeEnabledForCapture = false;
     double rate = 48000.0;
     float previousGain = 1.0f;
 };

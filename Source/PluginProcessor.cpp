@@ -140,13 +140,33 @@ void OpenRiderProcessor::toggleReaperCapture()
     {
         reaper.flush();
         reaper.stop();
+        restoreNativeAfterEmptyCapture();
     }
     else if (reaper.start(params.envelope.load() < 0.5f))
     {
-        auto* native = state.getParameter("native");
-        native->beginChangeGesture();
-        native->setValueNotifyingHost(1.0f);
-        native->endChangeGesture();
+        nativeEnabledForCapture = !usesNativeGain();
+        if (nativeEnabledForCapture)
+            setNativeGain(true);
+    }
+}
+
+void OpenRiderProcessor::setNativeGain(bool enabled)
+{
+    if ((params.native.load() > 0.5f) == enabled)
+        return;
+    auto* native = state.getParameter("native");
+    native->beginChangeGesture();
+    native->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+    native->endChangeGesture();
+}
+
+void OpenRiderProcessor::restoreNativeAfterEmptyCapture()
+{
+    if (nativeEnabledForCapture && !reaper.armed())
+    {
+        nativeEnabledForCapture = false;
+        if (!reaper.captured())
+            setNativeGain(false);
     }
 }
 
@@ -165,6 +185,7 @@ void OpenRiderProcessor::timerCallback()
     reaper.flush();
     if (!usesNativeGain())
         reaper.stop();
+    restoreNativeAfterEmptyCapture();
 
     const auto update = audioUpdates.load(std::memory_order_relaxed);
     staleTicks = update == lastUpdate ? staleTicks + (staleTicks < 4 ? 1 : 0) : 0;
