@@ -62,6 +62,20 @@ struct ReaperWriter::Impl
         return insert(envelope, time, toScaled(scaling, gain), 0, 0.0, false, &noSort);
     }
 
+    bool isBlank(TrackEnvelope* env, int mode) const
+    {
+        if (numItems(env) != 0)
+            return false;
+        const auto count = numPoints(env);
+        if (count == 0)
+            return true;
+        double time = 0.0, value = 0.0, tension = 0.0;
+        int shape = 0;
+        bool selected = false;
+        return count == 1 && getPoint(env, 0, &time, &value, &shape, &tension, &selected) &&
+               std::abs(time) <= 0.000001 && std::abs(value - toScaled(mode, 1.0)) <= 0.000001;
+    }
+
     void finish(const juce::String& reason)
     {
         activeGeneration.store(0);
@@ -174,14 +188,8 @@ bool ReaperWriter::start(bool trim)
         return false;
     }
 
-    const auto count = s.numPoints(env);
     const auto scaling = s.scaleMode(env);
-    double time = 0.0, value = 0.0, tension = 0.0;
-    int shape = 0;
-    bool selected = false;
-    if (s.numItems(env) != 0 || count > 1 ||
-        (count == 1 && (!s.getPoint(env, 0, &time, &value, &shape, &tension, &selected) ||
-                        std::abs(time) > 0.000001 || std::abs(value - s.toScaled(scaling, 1.0)) > 0.000001)))
+    if (!s.isBlank(env, scaling))
     {
         s.message = "Use a blank envelope. Existing automation was left intact.";
         return false;
@@ -247,8 +255,17 @@ void ReaperWriter::flush()
         const auto elapsed = point.time - s.lastTime;
         if (s.wrote && (elapsed < 0.05 || (elapsed < 0.5 && std::abs(point.gainDb - s.lastGain) < 0.15f)))
             return;
-        if (!s.wrote && point.time > 0.02)
-            dirty = s.addPoint(point.time - 0.01, 1.0) || dirty;
+        if (!s.wrote)
+        {
+            s.scaling = s.scaleMode(s.envelope);
+            if (!s.isBlank(s.envelope, s.scaling))
+            {
+                s.finish("Envelope changed after arming. Existing automation was left intact.");
+                return;
+            }
+            if (point.time > 0.02)
+                dirty = s.addPoint(point.time - 0.01, 1.0) || dirty;
+        }
         if (!s.addPoint(point.time, juce::Decibels::decibelsToGain(static_cast<double>(point.gainDb))))
         {
             s.finish("REAPER rejected an envelope point. Pass stopped.");
