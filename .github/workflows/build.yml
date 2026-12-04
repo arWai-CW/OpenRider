@@ -25,7 +25,8 @@ jobs:
         run: |
           vst3=build/OpenRider_artefacts/Release/VST3/OpenRider.vst3
           au=build/OpenRider_artefacts/Release/AU/OpenRider.component
-          lipo -verify_arch arm64 "$vst3/Contents/MacOS/OpenRider" "$au/Contents/MacOS/OpenRider"
+          lipo -verify_arch arm64 "$vst3/Contents/MacOS/OpenRider"
+          lipo -verify_arch arm64 "$au/Contents/MacOS/OpenRider"
           codesign --force --sign - "$vst3"
           codesign --force --sign - "$au"
           codesign --verify --strict "$vst3"
