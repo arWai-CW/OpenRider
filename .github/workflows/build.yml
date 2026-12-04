@@ -1,0 +1,60 @@
+name: Build and test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DOPENRIDER_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
+
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DBUILD_TESTING=OFF
+      - run: cmake --build build --parallel 3
+      - name: Sign and package plug-ins
+        shell: bash
+        run: |
+          vst3=build/OpenRider_artefacts/Release/VST3/OpenRider.vst3
+          au=build/OpenRider_artefacts/Release/AU/OpenRider.component
+          lipo "$vst3/Contents/MacOS/OpenRider" -verify_arch arm64
+          lipo "$au/Contents/MacOS/OpenRider" -verify_arch arm64
+          codesign --force --sign - "$vst3"
+          codesign --force --sign - "$au"
+          codesign --verify --strict "$vst3"
+          codesign --verify --strict "$au"
+          mkdir dist
+          cp -R "$vst3" "$au" LICENSE LICENSE-JUCE README.md dist/
+          git archive --format=zip -o dist/OpenRider-source.zip HEAD
+          ditto -c -k --sequesterRsrc --keepParent dist OpenRider-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenRider-macOS-arm64
+          path: OpenRider-macOS-arm64.zip
+          if-no-files-found: error
+
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A x64 -DBUILD_TESTING=OFF
+      - run: cmake --build build --config Release --parallel 3
+      - name: Package VST3
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist
+          Copy-Item -Recurse build/OpenRider_artefacts/Release/VST3/OpenRider.vst3, LICENSE, LICENSE-JUCE, README.md dist
+          git archive --format=zip -o dist/OpenRider-source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenRider-Windows-x64
+          path: dist/
+          if-no-files-found: error
