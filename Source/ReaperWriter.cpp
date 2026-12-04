@@ -81,7 +81,10 @@ struct ReaperWriter::Impl
         activeGeneration.store(0);
         if (wrote && stillValid())
         {
-            addPoint(lastTime + 0.01, 1.0);
+            const auto endTime = std::max(lastTime, previousSampleTime);
+            if (endTime > lastTime)
+                addPoint(endTime, juce::Decibels::decibelsToGain(static_cast<double>(lastGain)));
+            addPoint(endTime + 0.01, 1.0);
             sort(envelope);
             arrange();
             undo(project, "OpenRider: write track volume envelope", 1, -1);
