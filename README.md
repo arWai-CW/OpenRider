@@ -47,9 +47,9 @@ check that both meters move. Don’t send the vocal itself back to its sidechain
 
 **Capture editable plug-in automation:** Show and arm **Rider Gain** from the
 track’s envelopes panel. Set the track to **Touch** and OpenRider’s **Plug-in
-automation** to **Write**. Play the section in real time, then stop, set REAPER
-back to **Trim/Read** or **Read**, and set OpenRider to **Read**. This records the
-plug-in parameter, not the track fader.
+automation** to **Write**. Keep the plug-in window open and play the section in
+real time. Then stop, set REAPER back to **Trim/Read** or **Read**, and set
+OpenRider to **Read**. This records the plug-in parameter, not the track fader.
 
 **Capture editable track automation instead:** On a normal track FX (not a take
 FX or input monitoring effect), enable a blank **Trim Volume** track envelope
