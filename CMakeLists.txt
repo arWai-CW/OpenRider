@@ -42,6 +42,7 @@ juce_add_plugin(OpenRider
     PRODUCT_NAME "OpenRider"
     FORMATS ${formats}
     VST3_CATEGORIES Fx Dynamics
+    COPY_PLUGIN_AFTER_BUILD TRUE
 )
 
 target_sources(OpenRider PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ReaperWriter.cpp)

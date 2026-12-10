@@ -53,6 +53,7 @@ private:
     void finishGesture();
     void setNativeGain(bool enabled);
     void restoreNativeAfterEmptyCapture();
+    int desiredLatencySamples() const;
 
     struct Parameters
     {
@@ -61,6 +62,7 @@ private:
         std::atomic<float>& range;
         std::atomic<float>& attack;
         std::atomic<float>& release;
+        std::atomic<float>& lookahead;
         std::atomic<float>& gate;
         std::atomic<float>& mode;
         std::atomic<float>& trim;
@@ -72,6 +74,7 @@ private:
     juce::RangedAudioParameter& riderGain;
     ReaperWriter reaper;
     openrider::Rider rider;
+    openrider::DelayLine delayLine;
     std::atomic<float> vocalDb { openrider::silence }, backingDb { openrider::silence }, gainDb { 0.0f };
     std::atomic<bool> backingSignal { false }, automationPlaying { false };
     std::atomic<unsigned> audioUpdates { 0 };
@@ -80,6 +83,7 @@ private:
     float lastNotified = 0.0f;
     bool gestureActive = false;
     bool nativeEnabledForCapture = false;
-    double rate = 48000.0;
+    bool wasNative = false;
+    std::atomic<double> rate { 48000.0 };
     float previousGain = 1.0f;
 };

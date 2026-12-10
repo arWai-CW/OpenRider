@@ -63,15 +63,15 @@ OpenRiderEditor::OpenRiderEditor(OpenRiderProcessor& owner)
     envelopeAttachment = std::make_unique<ComboAttachment>(processor.state, "envelope", envelope);
     nativeAttachment = std::make_unique<ButtonAttachment>(processor.state, "native", native);
 
-    constexpr std::array<const char*, 7> ids { "target", "offset", "range", "attack", "release", "gate", "trim" };
-    constexpr std::array<const char*, 7> names { "Target", "Backing offset", "Range", "Attack", "Release", "Vocal gate", "Output trim" };
-    constexpr std::array<const char*, 7> units { " LUFS", " dB", " dB", " ms", " ms", " LUFS", " dB" };
+    constexpr std::array<const char*, 8> ids { "target", "offset", "range", "attack", "release", "lookahead", "gate", "trim" };
+    constexpr std::array<const char*, 8> names { "Target", "Backing offset", "Range", "Attack", "Release", "Lookahead", "Vocal gate", "Output trim" };
+    constexpr std::array<const char*, 8> units { " LUFS", " dB", " dB", " ms", " ms", " ms", " LUFS", " dB" };
     for (std::size_t i = 0; i < ids.size(); ++i)
     {
         auto& slider = sliders[i];
         slider.setTitle(names[i]);
         slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 22);
+        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 74, 22);
         slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.23f, juce::MathConstants<float>::pi * 2.77f, true);
         addAndMakeVisible(slider);
         sliderAttachments[i] = std::make_unique<SliderAttachment>(processor.state, ids[i], slider);

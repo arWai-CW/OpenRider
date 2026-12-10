@@ -30,9 +30,9 @@ private:
     using SliderAttachment = OpenRiderProcessor::State::SliderAttachment;
     using ComboAttachment = OpenRiderProcessor::State::ComboBoxAttachment;
     using ButtonAttachment = OpenRiderProcessor::State::ButtonAttachment;
-    std::array<juce::Slider, 7> sliders;
-    std::array<juce::Label, 7> labels;
-    std::array<std::unique_ptr<SliderAttachment>, 7> sliderAttachments;
+    std::array<juce::Slider, 8> sliders;
+    std::array<juce::Label, 8> labels;
+    std::array<std::unique_ptr<SliderAttachment>, 8> sliderAttachments;
     std::unique_ptr<ComboAttachment> targetAttachment, automationAttachment, envelopeAttachment;
     std::unique_ptr<ButtonAttachment> nativeAttachment;
     std::array<float, 180> history {};

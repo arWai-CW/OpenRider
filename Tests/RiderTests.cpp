@@ -57,9 +57,47 @@ int main()
     require(std::abs(f.rider.vocalLevel - (-32.25f)) < 0.3f, "1 kHz K-weighting reference");
     require(f.feed(0.5f, 0.0f) < -11.95f, "loud vocal reaches the cut limit");
     require(f.feed(0.008f, 0.0f) > 11.95f, "quiet vocal reaches the boost limit");
-    f.feed(0.0f, 0.0f);
-    const auto held = f.feed(0.0f, 0.0f, false, 1);
-    require(f.feed(0.00004f, 0.0f) == held, "gate holds through silence and low-level noise");
+    const auto briefHold = f.feed(0.0f, 0.0f, false, 6);
+    require(briefHold > 11.0f, "brief pause holds gain without pumping");
+    const auto relaxed = f.feed(0.0f, 0.0f, false, 300);
+    require(std::abs(relaxed) < 0.05f, "extended silence relaxes boosted gain toward 0 dB");
+    require(std::abs(f.feed(0.00004f, 0.0f)) < 0.05f, "low-level noise below gate stays near 0 dB");
+
+    // Fast onset after silence must cut immediately without waiting for the 400 ms window.
+    Fixture onset;
+    onset.settings.range = 12.0f;
+    onset.settings.attackMs = 40.0f;
+    onset.feed(0.0f, 0.0f, false, 100);
+    const auto onsetGain = onset.feed(0.35f, 0.0f, false, 3);
+    require(onsetGain < -1.0f, "loud onset after silence begins cutting within 30 ms");
+
+    // Rapid drop (phrase tail) should not boost while fast level is well below the 400 ms average.
+    Fixture tail;
+    tail.settings.range = 12.0f;
+    const auto steadyGain = tail.feed(0.10f, 0.0f, false, 100);
+    const auto tailGain = tail.feed(0.015f, 0.0f, false, 3);
+    require(tailGain <= steadyGain + 0.01f, "phrase fade-out tail does not trigger boost");
+
+    // DelayLine lookahead sample accuracy and reset.
+    openrider::DelayLine delay;
+    delay.prepare(sampleRate, 2, 50.0f);
+    constexpr int delaySamples = 720; // 15 ms at 48 kHz
+    std::vector<float> left(1000, 0.0f), right(1000, 0.0f);
+    left[0] = 1.0f;
+    right[0] = -0.5f;
+    float* ptrs[] { left.data(), right.data() };
+    delay.process(ptrs, 2, static_cast<int>(left.size()), 0);
+    require(left[0] == 1.0f && right[0] == -0.5f, "zero-sample delay passes audio through");
+
+    delay.reset();
+    std::fill(left.begin(), left.end(), 0.0f);
+    std::fill(right.begin(), right.end(), 0.0f);
+    left[0] = 1.0f;
+    right[0] = -0.5f;
+    delay.process(ptrs, 2, static_cast<int>(left.size()), delaySamples);
+    require(left[0] == 0.0f && left[delaySamples - 1] == 0.0f && left[delaySamples] == 1.0f,
+            "lookahead delay shifts left channel by exact sample count");
+    require(right[delaySamples] == -0.5f, "lookahead delay shifts right channel by exact sample count");
 
     Fixture side;
     side.settings.follow = true;

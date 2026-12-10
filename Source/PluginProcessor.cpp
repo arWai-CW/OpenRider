@@ -20,6 +20,7 @@ OpenRiderProcessor::State::ParameterLayout OpenRiderProcessor::makeParameters()
                scalar("range", "Range", 0.0f, openrider::maxRange, 0.1f, 8.0f, "dB"),
                scalar("attack", "Attack", 10.0f, 1000.0f, 1.0f, 90.0f, "ms", 0.45f),
                scalar("release", "Release", 20.0f, 2000.0f, 1.0f, 360.0f, "ms", 0.5f),
+               scalar("lookahead", "Lookahead", 0.0f, openrider::maxLookaheadMs, 1.0f, 15.0f, "ms"),
                scalar("gate", "Vocal Gate", -80.0f, -12.0f, 0.1f, -48.0f, "LUFS"),
                scalar("trim", "Output Trim", -18.0f, 18.0f, 0.1f, 0.0f, "dB"),
                scalar("riderGain", "Rider Gain", -openrider::maxRange, openrider::maxRange, 0.01f, 0.0f, "dB"),
@@ -43,10 +44,11 @@ OpenRiderProcessor::OpenRiderProcessor()
       state(*this, nullptr, "OpenRider", makeParameters()),
       params { *state.getRawParameterValue("target"), *state.getRawParameterValue("offset"),
                *state.getRawParameterValue("range"), *state.getRawParameterValue("attack"),
-               *state.getRawParameterValue("release"), *state.getRawParameterValue("gate"),
-               *state.getRawParameterValue("mode"), *state.getRawParameterValue("trim"),
-               *state.getRawParameterValue("automation"), *state.getRawParameterValue("riderGain"),
-               *state.getRawParameterValue("native"), *state.getRawParameterValue("envelope") },
+               *state.getRawParameterValue("release"), *state.getRawParameterValue("lookahead"),
+               *state.getRawParameterValue("gate"), *state.getRawParameterValue("mode"),
+               *state.getRawParameterValue("trim"), *state.getRawParameterValue("automation"),
+               *state.getRawParameterValue("riderGain"), *state.getRawParameterValue("native"),
+               *state.getRawParameterValue("envelope") },
       riderGain(*state.getParameter("riderGain"))
 {
     startTimerHz(30);
@@ -60,9 +62,12 @@ OpenRiderProcessor::~OpenRiderProcessor()
 
 void OpenRiderProcessor::prepareToPlay(double sampleRate, int)
 {
-    rate = sampleRate;
+    rate.store(sampleRate, std::memory_order_relaxed);
     rider.prepare(sampleRate);
+    delayLine.prepare(sampleRate, std::max(2, getTotalNumOutputChannels()));
+    wasNative = usesNativeGain();
     previousGain = 1.0f;
+    setLatencySamples(desiredLatencySamples());
 }
 
 void OpenRiderProcessor::releaseResources()
@@ -94,6 +99,8 @@ void OpenRiderProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
                                        params.gate.load(), params.attack.load(), params.release.load(),
                                        params.mode.load() > 0.5f };
     const auto native = usesNativeGain();
+    const auto lookaheadMs = params.lookahead.load();
+    const auto currentRate = rate.load(std::memory_order_relaxed);
     const auto automation = static_cast<int>(params.automation.load());
     const auto rideDb = !native && automation == read ? params.gain.load() : rider.ride(settings, samples);
 
@@ -102,7 +109,10 @@ void OpenRiderProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     const auto rolling = position && position->getIsPlaying() && !isNonRealtime();
     if (native && rolling && reaper.armed())
         if (const auto time = position->getTimeInSeconds())
-            reaper.enqueue(*time + samples / rate, rideDb);
+        {
+            const auto pointTime = std::max(0.0, *time + samples / currentRate - static_cast<double>(lookaheadMs) * 0.001);
+            reaper.enqueue(pointTime, rideDb);
+        }
 
     vocalDb.store(rider.vocalLevel);
     backingDb.store(rider.backingLevel);
@@ -114,14 +124,35 @@ void OpenRiderProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     auto output = getBusBuffer(buffer, false, 0);
     if (native)
     {
+        wasNative = true;
         previousGain = 1.0f;
         return;
     }
+
+    if (wasNative)
+    {
+        delayLine.reset();
+        wasNative = false;
+    }
+
+    const auto lookaheadSamples = std::clamp(
+        static_cast<int>(std::lround(static_cast<double>(lookaheadMs) * currentRate * 0.001)),
+        0, delayLine.maxDelay());
+    delayLine.process(output.getArrayOfWritePointers(), output.getNumChannels(), samples, lookaheadSamples);
 
     const auto gain = juce::Decibels::decibelsToGain(rideDb + params.trim.load());
     for (int ch = 0; ch < output.getNumChannels(); ++ch)
         output.applyGainRamp(ch, 0, samples, previousGain, gain);
     previousGain = gain;
+}
+
+int OpenRiderProcessor::desiredLatencySamples() const
+{
+    if (usesNativeGain())
+        return 0;
+    const auto currentRate = rate.load(std::memory_order_relaxed);
+    const auto lookaheadMs = std::clamp(params.lookahead.load(), 0.0f, openrider::maxLookaheadMs);
+    return std::max(0, static_cast<int>(std::lround(static_cast<double>(lookaheadMs) * currentRate * 0.001)));
 }
 
 bool OpenRiderProcessor::usesNativeGain() const
@@ -186,6 +217,10 @@ void OpenRiderProcessor::timerCallback()
     if (!usesNativeGain())
         reaper.stop();
     restoreNativeAfterEmptyCapture();
+
+    const auto targetLatency = desiredLatencySamples();
+    if (getLatencySamples() != targetLatency)
+        setLatencySamples(targetLatency);
 
     const auto update = audioUpdates.load(std::memory_order_relaxed);
     staleTicks = update == lastUpdate ? staleTicks + (staleTicks < 4 ? 1 : 0) : 0;

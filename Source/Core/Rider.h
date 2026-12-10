@@ -9,6 +9,7 @@ namespace openrider
 {
 inline constexpr float silence = -100.0f;
 inline constexpr float maxRange = 24.0f;
+inline constexpr float maxLookaheadMs = 50.0f;
 
 inline float toLoudness(double power)
 {
@@ -87,6 +88,56 @@ struct Settings
     bool follow = false;
 };
 
+class DelayLine
+{
+public:
+    void prepare(double sampleRate, int maxChannels, float maxMs = maxLookaheadMs)
+    {
+        maxDelaySamples = std::max(0, static_cast<int>(std::ceil(sampleRate * std::max(0.0f, maxMs) / 1000.0)));
+        capacity = maxDelaySamples + 1;
+        buffers.assign(static_cast<std::size_t>(std::max(1, maxChannels)),
+                       std::vector<float>(static_cast<std::size_t>(capacity), 0.0f));
+        writeIndex = 0;
+    }
+
+    void reset()
+    {
+        for (auto& channel : buffers)
+            std::fill(channel.begin(), channel.end(), 0.0f);
+        writeIndex = 0;
+    }
+
+    int maxDelay() const { return maxDelaySamples; }
+
+    void process(float* const* channels, int numChannels, int numSamples, int delaySamples)
+    {
+        if (numSamples <= 0 || buffers.empty())
+            return;
+
+        const auto delay = std::clamp(delaySamples, 0, maxDelaySamples);
+        const auto count = std::min(numChannels, static_cast<int>(buffers.size()));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const auto pos = (writeIndex + i) % capacity;
+            const auto readPos = (pos + capacity - delay) % capacity;
+            for (int ch = 0; ch < count; ++ch)
+            {
+                const auto in = channels[ch][i];
+                buffers[static_cast<std::size_t>(ch)][static_cast<std::size_t>(pos)] = in;
+                channels[static_cast<std::size_t>(ch)][static_cast<std::size_t>(i)] =
+                    buffers[static_cast<std::size_t>(ch)][static_cast<std::size_t>(readPos)];
+            }
+        }
+        writeIndex = (writeIndex + numSamples) % capacity;
+    }
+
+private:
+    std::vector<std::vector<float>> buffers;
+    int maxDelaySamples = 0;
+    int capacity = 1;
+    int writeIndex = 0;
+};
+
 class Rider
 {
 public:
@@ -97,6 +148,7 @@ public:
         vocal.prepare(rate, window);
         backing.prepare(rate, window);
         gain = 0.0f;
+        gateHoldSamples = 0;
     }
 
     void measure(const float* const* vocalInput, int vocalChannels,
@@ -116,11 +168,30 @@ public:
     {
         const auto range = std::clamp(s.range, 0.0f, maxRange);
         gain = std::clamp(gain, -range, range);
-        if (vocal.gateLevel() < s.gate || vocalLevel < s.gate)
+        const auto fastLevel = vocal.gateLevel();
+        if (fastLevel < s.gate)
+        {
+            const auto holdLimit = static_cast<int>(sampleRate * gateHoldMs * 0.001);
+            if (gateHoldSamples < holdLimit)
+            {
+                gateHoldSamples = std::min(holdLimit, gateHoldSamples + samples);
+                return gain;
+            }
+            const auto idleMs = std::max(s.releaseMs, idleReturnMinMs);
+            const auto alpha = 1.0 - std::exp(-samples / (sampleRate * idleMs * 0.001));
+            gain += static_cast<float>(alpha) * (0.0f - gain);
+            if (std::abs(gain) < 1.0e-4f)
+                gain = 0.0f;
             return gain;
+        }
 
+        gateHoldSamples = 0;
         const auto target = s.follow && hasBacking ? backingLevel + s.offset : s.target;
-        const auto desired = std::clamp(target - vocalLevel, -range, range);
+        const auto effectiveLevel = std::max(vocalLevel, fastLevel);
+        auto desired = std::clamp(target - effectiveLevel, -range, range);
+        if (desired > gain && fastLevel < vocalLevel - tailFreezeDb)
+            desired = gain;
+
         const auto ms = desired < gain ? s.attackMs : s.releaseMs;
         const auto alpha = 1.0 - std::exp(-samples / (sampleRate * std::max(ms, 1.0f) * 0.001));
         return gain += static_cast<float>(alpha) * (desired - gain);
@@ -130,8 +201,13 @@ public:
     bool hasBacking = false;
 
 private:
+    static constexpr float gateHoldMs = 120.0f;
+    static constexpr float idleReturnMinMs = 400.0f;
+    static constexpr float tailFreezeDb = 3.0f;
+
     Loudness vocal, backing;
     double sampleRate = 48000.0;
     float gain = 0.0f;
+    int gateHoldSamples = 0;
 };
 }
