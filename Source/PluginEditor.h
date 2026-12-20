@@ -24,7 +24,7 @@ private:
 
     OpenRiderProcessor& processor;
     KnobLook knobLook;
-    juce::ComboBox targetMode, automation, envelope;
+    juce::ComboBox preset, targetMode, automation, envelope;
     juce::ToggleButton native { "Use track envelope" };
     juce::TextButton capture { "Arm envelope pass" };
     using SliderAttachment = OpenRiderProcessor::State::SliderAttachment;

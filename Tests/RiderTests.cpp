@@ -1,3 +1,4 @@
+#include "../Source/Core/FactoryPresets.h"
 #include "../Source/Core/Rider.h"
 
 #include <cstdlib>
@@ -109,5 +110,31 @@ int main()
     const auto fallback = side.feed(0.08f, 0.0f, true);
     require(std::abs(side.rider.vocalLevel + fallback - side.settings.target) < 0.05f,
             "silent sidechain falls back to absolute");
+
+    constexpr float quietInterruption = 0.009f;
+    Fixture stock;
+    stock.feed(0.0f, 0.0f, false, 100);
+    require(stock.feed(quietInterruption, 0.0f, false, 20) > 3.0f,
+            "stock settings boost a short above-gate signal");
+
+    std::array<float, openrider::factoryPresets.size()> loudOnsets {};
+    for (std::size_t i = 0; i < openrider::factoryPresets.size(); ++i)
+    {
+        const auto& preset = openrider::factoryPresets[i];
+        Fixture vocal;
+        vocal.settings.range = preset.rangeDb;
+        vocal.settings.attackMs = preset.attackMs;
+        vocal.settings.releaseMs = preset.releaseMs;
+        vocal.settings.gate = preset.gateLufs;
+        vocal.feed(0.0f, 0.0f, false, 100);
+        require(std::abs(vocal.feed(quietInterruption, 0.0f, false, 20)) < 0.01f,
+                "factory presets leave a short below-gate signal alone after silence");
+        loudOnsets[i] = vocal.feed(0.25f, 0.0f, false, 10);
+        require(loudOnsets[i] < -0.5f, "factory presets start riding loud vocal material promptly");
+        require(vocal.feed(0.25f, 0.0f) < -preset.rangeDb + 0.05f,
+                "factory presets can reach the cut limit on sustained loud material");
+    }
+    require(loudOnsets[2] < loudOnsets[1] && loudOnsets[1] < loudOnsets[3],
+            "Fast Rap reacts to loud onsets more than Pop Lead, and Slow Ballad reacts less");
     std::cout << "All rider DSP tests passed\n";
 }

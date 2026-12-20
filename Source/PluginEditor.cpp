@@ -1,10 +1,20 @@
 #include "PluginEditor.h"
+#include "Core/FactoryPresets.h"
+
+#include <string_view>
 
 namespace
 {
 const juce::Colour background { 0xff1b242c }, screen { 0xff10191f }, rim { 0xff354652 },
                    ink { 0xffe8eff0 }, muted { 0xffa9bdc4 }, blue { 0xff91d9eb }, peach { 0xfff4b998 };
 constexpr int normalHeight = 387;
+
+constexpr std::array<std::pair<const char*, float openrider::FactoryPreset::*>, 4> presetControls {{
+    { "range", &openrider::FactoryPreset::rangeDb },
+    { "attack", &openrider::FactoryPreset::attackMs },
+    { "release", &openrider::FactoryPreset::releaseMs },
+    { "gate", &openrider::FactoryPreset::gateLufs },
+}};
 
 juce::Font font(float size, bool bold = false)
 {
@@ -45,6 +55,30 @@ OpenRiderEditor::OpenRiderEditor(OpenRiderProcessor& owner)
     knobLook.setColour(juce::TextButton::buttonColourId, rim);
     knobLook.setColour(juce::TextButton::textColourOffId, ink);
 
+    preset.setTitle("Factory preset");
+    preset.setTextWhenNothingSelected("Choose preset");
+    for (std::size_t i = 0; i < openrider::factoryPresets.size(); ++i)
+        preset.addItem(openrider::factoryPresets[i].name, static_cast<int>(i + 1));
+    preset.onChange = [this]
+    {
+        const auto index = preset.getSelectedItemIndex();
+        if (index < 0)
+            return;
+        const auto& profile = openrider::factoryPresets[static_cast<std::size_t>(index)];
+        for (const auto& [id, value] : presetControls)
+        {
+            auto* parameter = processor.state.getParameter(id);
+            const auto normalized = parameter->convertTo0to1(profile.*value);
+            if (juce::approximatelyEqual(parameter->getValue(), normalized))
+                continue;
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost(normalized);
+            parameter->endChangeGesture();
+        }
+        preset.setSelectedItemIndex(index, juce::dontSendNotification);
+    };
+    addAndMakeVisible(preset);
+
     targetMode.addItemList({ "Absolute", "Follow backing" }, 1);
     automation.addItemList({ "Off", "Read", "Write" }, 1);
     envelope.addItemList({ "Trim Volume", "Volume" }, 1);
@@ -76,6 +110,26 @@ OpenRiderEditor::OpenRiderEditor(OpenRiderProcessor& owner)
         addAndMakeVisible(slider);
         sliderAttachments[i] = std::make_unique<SliderAttachment>(processor.state, ids[i], slider);
         slider.setTextValueSuffix(units[i]);
+        if (std::any_of(presetControls.begin(), presetControls.end(), [&](const auto& control)
+            { return std::string_view(ids[i]) == control.first; }))
+        {
+            slider.onValueChange = [this]
+            {
+                const auto index = preset.getSelectedItemIndex();
+                if (index < 0)
+                    return;
+                const auto& profile = openrider::factoryPresets[static_cast<std::size_t>(index)];
+                for (const auto& [id, value] : presetControls)
+                {
+                    auto* parameter = processor.state.getParameter(id);
+                    if (!juce::approximatelyEqual(parameter->getValue(), parameter->convertTo0to1(profile.*value)))
+                    {
+                        preset.setSelectedId(0, juce::dontSendNotification);
+                        break;
+                    }
+                }
+            };
+        }
         labels[i].setText(names[i], juce::dontSendNotification);
         labels[i].setFont(font(12.0f));
         labels[i].setJustificationType(juce::Justification::centred);
@@ -172,6 +226,7 @@ void OpenRiderEditor::paint(juce::Graphics& g)
     g.fillAll(background);
     textAt(g, "OpenRider", { 20.0f, 12.0f, 205.0f, 30.0f }, 27.0f, ink, juce::Justification::centredLeft, true);
     textAt(g, "Vocal level rider", { 22.0f, 42.0f, 145.0f, 15.0f }, 12.0f, muted);
+    textAt(g, "Factory preset", { 201.0f, 14.0f, 152.0f, 15.0f }, 12.0f, muted);
     textAt(g, "Target mode", { 365.0f, 14.0f, 139.0f, 15.0f }, 12.0f, muted);
     textAt(g, "Plug-in automation", { 527.0f, 14.0f, 143.0f, 15.0f }, 12.0f, muted);
 
@@ -200,6 +255,7 @@ void OpenRiderEditor::paint(juce::Graphics& g)
 
 void OpenRiderEditor::resized()
 {
+    preset.setBounds(201, 32, 152, 25);
     targetMode.setBounds(365, 32, 150, 25);
     automation.setBounds(527, 32, 143, 25);
     auto strip = juce::Rectangle<int>(20, 261, getWidth() - 40, 87);
@@ -230,6 +286,7 @@ void OpenRiderEditor::timerCallback()
     const auto trackGain = processor.usesNativeGain();
     automation.setEnabled(!trackGain);
     const auto compare = automation.getSelectedItemIndex() != OpenRiderProcessor::read || trackGain;
+    preset.setEnabled(compare && !captured);
     for (std::size_t i = 0; i < sliders.size(); ++i)
         sliders[i].setEnabled(i == sliders.size() - 1 ? !trackGain : compare);
     history[writeIndex] = processor.gainMeter();
