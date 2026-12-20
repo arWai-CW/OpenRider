@@ -31,11 +31,44 @@ Actions download, build from source locally instead.
 3. Start with a modest **Range** (e.g. 4–8 dB). **Attack** controls how quickly
    gain comes down; **Release** controls how quickly it comes up. Raise
    **Vocal gate** if the ride is reacting to low-level noise; below the gate,
-   the rider holds its last gain. Check peaks and use **Output trim** if
-   needed; this isn't a limiter.
+   the rider briefly holds its last gain before returning toward unity. Check
+   peaks and use **Output trim** if needed; this isn't a limiter.
 
 The Vocal and Backing meters use a K-weighted 400 ms moving loudness window.
 The blue trace shows the last six seconds of ride gain before output trim.
+
+### Factory presets
+
+Choose a **Factory preset** before writing automation. Start with **Gentle
+Vocal** and compare it with bypass over a loud phrase, a quiet phrase, and a
+gap. A preset changes only the four controls below; your target, backing setup,
+lookahead, output trim, and automation mode stay as they were.
+
+| Preset | Range | Attack | Release | Vocal gate | Try it on |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Gentle Vocal | ±3 dB | 180 ms | 900 ms | -38 LUFS | A lead that only needs small corrections |
+| Pop Lead | ±5 dB | 120 ms | 600 ms | -40 LUFS | A lead with larger level differences |
+| Fast Rap | ±5 dB | 70 ms | 400 ms | -39 LUFS | Rhythmic vocals with quick changes |
+| Slow Ballad | ±4 dB | 240 ms | 1250 ms | -43 LUFS | Sustained phrases and softer syllables |
+| Spoken Voice | ±4 dB | 160 ms | 800 ms | -36 LUFS | Dialogue or narration with gaps |
+
+These are starting points, not fixed vocal levels. If the trace rides on
+breaths or room tone, raise **Vocal gate**; if it misses quiet words, lower
+it. If the trace spends most of its time at a range limit, adjust **Target**
+or **Backing offset** before increasing the range.
+
+#### How other riders shape the curve
+
+| Rider | What shapes the gain | How it writes |
+| --- | --- | --- |
+| [Waves Vocal Rider](https://assets.wavescdn.com/pdf/plugins/vocal-rider.pdf) | Target (-21 dBFS by default), Vocal Sensitivity to distinguish words from noise, Slow/Fast response (Slow by default), independent cut/boost limits (defaults: -6/+6 dB), and a 0 dB default idle position. Music Sensitivity changes how closely the vocal follows the sidechain. | Write sends the Rider Fader to the host; Read plays that lane. |
+| [TBProAudio DynaRide 2](https://www.tbproaudio.de/assets/content/manuals/DynaRide2%20manual.pdf) | Target (-72 to 0 dBFS), independent cut/boost limits, attack and release (1–5000 ms each), a noise threshold relative to the target, idle gain, and vocal/speech detectors. | Write sends the Out:Gain parameter to the host; Read plays it back. |
+| [MeldaProduction MAutoVolume](https://www.meldaproduction.com/download/documentation/MAutoVolume.pdf) | Sensitivity sets correction strength (50% by default); Speed and Look-ahead set how it reacts. Noise Floor stops boosting when the input is silent. A sidechain can make the vocal follow the mix instead of a fixed level. | The manual describes live gain correction and suggests manual track automation when needed. |
+
+OpenRider's presets borrow the smaller moves and less sensitive activity
+detection, not the other plug-ins' target numbers (LUFS and dBFS aren't
+interchangeable). The presets shape the same gain curve used for live playback
+and both writing modes; they don't change how automation points are sampled.
 
 ### REAPER
 
