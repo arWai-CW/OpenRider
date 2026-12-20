@@ -70,7 +70,6 @@ OpenRiderEditor::OpenRiderEditor(OpenRiderProcessor& owner)
         set("attack", profile.attackMs);
         set("release", profile.releaseMs);
         set("gate", profile.gateLufs);
-        preset.setSelectedId(0, juce::dontSendNotification);
     };
     addAndMakeVisible(preset);
 
