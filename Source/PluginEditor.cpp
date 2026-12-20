@@ -1,11 +1,20 @@
 #include "PluginEditor.h"
 #include "Core/FactoryPresets.h"
 
+#include <string_view>
+
 namespace
 {
 const juce::Colour background { 0xff1b242c }, screen { 0xff10191f }, rim { 0xff354652 },
                    ink { 0xffe8eff0 }, muted { 0xffa9bdc4 }, blue { 0xff91d9eb }, peach { 0xfff4b998 };
 constexpr int normalHeight = 387;
+
+constexpr std::array<std::pair<const char*, float openrider::FactoryPreset::*>, 4> presetControls {{
+    { "range", &openrider::FactoryPreset::rangeDb },
+    { "attack", &openrider::FactoryPreset::attackMs },
+    { "release", &openrider::FactoryPreset::releaseMs },
+    { "gate", &openrider::FactoryPreset::gateLufs },
+}};
 
 juce::Font font(float size, bool bold = false)
 {
@@ -56,20 +65,17 @@ OpenRiderEditor::OpenRiderEditor(OpenRiderProcessor& owner)
         if (index < 0)
             return;
         const auto& profile = openrider::factoryPresets[static_cast<std::size_t>(index)];
-        const auto set = [this](const char* id, float value)
+        for (const auto& [id, value] : presetControls)
         {
             auto* parameter = processor.state.getParameter(id);
-            const auto normalized = parameter->convertTo0to1(value);
+            const auto normalized = parameter->convertTo0to1(profile.*value);
             if (juce::approximatelyEqual(parameter->getValue(), normalized))
-                return;
+                continue;
             parameter->beginChangeGesture();
             parameter->setValueNotifyingHost(normalized);
             parameter->endChangeGesture();
-        };
-        set("range", profile.rangeDb);
-        set("attack", profile.attackMs);
-        set("release", profile.releaseMs);
-        set("gate", profile.gateLufs);
+        }
+        preset.setSelectedItemIndex(index, juce::dontSendNotification);
     };
     addAndMakeVisible(preset);
 
@@ -104,6 +110,26 @@ OpenRiderEditor::OpenRiderEditor(OpenRiderProcessor& owner)
         addAndMakeVisible(slider);
         sliderAttachments[i] = std::make_unique<SliderAttachment>(processor.state, ids[i], slider);
         slider.setTextValueSuffix(units[i]);
+        if (std::any_of(presetControls.begin(), presetControls.end(), [&](const auto& control)
+            { return std::string_view(ids[i]) == control.first; }))
+        {
+            slider.onValueChange = [this]
+            {
+                const auto index = preset.getSelectedItemIndex();
+                if (index < 0)
+                    return;
+                const auto& profile = openrider::factoryPresets[static_cast<std::size_t>(index)];
+                for (const auto& [id, value] : presetControls)
+                {
+                    auto* parameter = processor.state.getParameter(id);
+                    if (!juce::approximatelyEqual(parameter->getValue(), parameter->convertTo0to1(profile.*value)))
+                    {
+                        preset.setSelectedId(0, juce::dontSendNotification);
+                        break;
+                    }
+                }
+            };
+        }
         labels[i].setText(names[i], juce::dontSendNotification);
         labels[i].setFont(font(12.0f));
         labels[i].setJustificationType(juce::Justification::centred);
